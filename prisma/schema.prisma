@@ -1,0 +1,294 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth (NextAuth) ───────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          UserRole  @default(STAFF)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  tasks    Task[]
+  notes    Note[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+// ─── Vendor Types (dynamic, user-managed) ─────────────────────────────────
+
+model VendorType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("bg-gray-100 text-gray-700")
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  vendors     Vendor[]
+  budgetItems BudgetItem[]
+}
+
+// ─── Clients ──────────────────────────────────────────────────────────────
+
+model Client {
+  id        String   @id @default(cuid())
+  firstName String
+  lastName  String
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events  Event[]
+  notes_  Note[]  @relation("ClientNotes")
+}
+
+// ─── Events ───────────────────────────────────────────────────────────────
+
+model Event {
+  id           String      @id @default(cuid())
+  title        String
+  type         EventType   @default(WEDDING)
+  status       EventStatus @default(INQUIRY)
+  date         DateTime
+  endDate      DateTime?
+  venueName    String?
+  venueAddress String?
+  guestCount   Int?
+  totalBudget  Float?
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id])
+
+  vendors      EventVendor[]
+  tasks        Task[]
+  budgetItems  BudgetItem[]
+  documents    Document[]
+  timeline     TimelineItem[]
+  notes_       Note[]         @relation("EventNotes")
+}
+
+enum EventType {
+  WEDDING
+  CORPORATE
+  BIRTHDAY
+  BAR_MITZVAH
+  BAT_MITZVAH
+  ANNIVERSARY
+  GRADUATION
+  OTHER
+}
+
+enum EventStatus {
+  INQUIRY
+  PROPOSAL_SENT
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// ─── Vendors ──────────────────────────────────────────────────────────────
+
+model Vendor {
+  id          String   @id @default(cuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  website     String?
+  address     String?
+  notes       String?
+  rating      Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  categoryId String?
+  category   VendorType? @relation(fields: [categoryId], references: [id])
+
+  events EventVendor[]
+}
+
+model EventVendor {
+  id          String            @id @default(cuid())
+  status      EventVendorStatus @default(PENDING)
+  agreedPrice Float?
+  notes       String?
+  createdAt   DateTime          @default(now())
+
+  eventId  String
+  vendorId String
+  event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  vendor   Vendor @relation(fields: [vendorId], references: [id])
+
+  @@unique([eventId, vendorId])
+}
+
+enum EventVendorStatus {
+  PENDING
+  CONTACTED
+  BOOKED
+  CONFIRMED
+  CANCELLED
+}
+
+// ─── Budget ───────────────────────────────────────────────────────────────
+
+model BudgetItem {
+  id        String   @id @default(cuid())
+  name      String
+  estimated Float
+  actual    Float?
+  paid      Float    @default(0)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  eventId    String
+  categoryId String?
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  category   VendorType? @relation(fields: [categoryId], references: [id])
+}
+
+// ─── Tasks ────────────────────────────────────────────────────────────────
+
+model Task {
+  id        String     @id @default(cuid())
+  title     String
+  status    TaskStatus @default(TODO)
+  priority  Priority   @default(MEDIUM)
+  dueDate   DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  eventId    String?
+  assigneeId String?
+  event      Event?  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  assignee   User?   @relation(fields: [assigneeId], references: [id])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ─── Timeline ─────────────────────────────────────────────────────────────
+
+model TimelineItem {
+  id        String    @id @default(cuid())
+  title     String
+  startTime DateTime
+  endTime   DateTime?
+  notes     String?
+  order     Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+// ─── Documents ────────────────────────────────────────────────────────────
+
+model Document {
+  id        String       @id @default(cuid())
+  name      String
+  type      DocumentType @default(OTHER)
+  url       String
+  size      Int?
+  createdAt DateTime     @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum DocumentType {
+  CONTRACT
+  INVOICE
+  RECEIPT
+  MOOD_BOARD
+  PERMIT
+  OTHER
+}
+
+// ─── Notes ────────────────────────────────────────────────────────────────
+
+model Note {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+
+  eventId  String?
+  clientId String?
+  event    Event?  @relation("EventNotes", fields: [eventId], references: [id], onDelete: Cascade)
+  client   Client? @relation("ClientNotes", fields: [clientId], references: [id], onDelete: Cascade)
+}
